@@ -1722,6 +1722,87 @@
   }
 }
 
+.budget-panel {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid #fff;
+  border-top: 0;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  overflow: hidden;
+}
+
+.budget-panel::before {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 10px;
+  content: '';
+  border-top: 3px solid #4c92d9;
+  border-radius: 10px 10px 0 0;
+  pointer-events: none;
+}
+
+.budget-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: #fff;
+  border-bottom: 1px solid #dce3ec;
+}
+
+.budget-panel__title {
+  margin: 0;
+  color: #525969;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.budget-panel__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.budget-panel__header--tabs {
+  align-items: flex-end;
+  padding-bottom: 0;
+}
+
+.budget-panel__header--tabs .budget-panel__actions {
+  margin-bottom: 8px;
+}
+
+.budget-panel__header--tabs .budget-create-tabs.tabstrip {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.budget-panel__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 12px 0;
+  overflow: hidden;
+}
+
 .budget-table-shell.budget-table-shell--scroll {
   overflow-x: scroll !important;
   overflow-y: hidden !important;
@@ -2076,6 +2157,24 @@ body.is-column-resizing {
 .wbs-tree__id {
   font-weight: 600;
   color: #1f2733;
+  background: transparent;
+}
+
+.budget-table-shell .table tbody .wbs-tree__id,
+.budget-table-shell .table tbody .wbs-tree__lead {
+  background: transparent !important;
+}
+
+.budget-table-shell .table tbody ::highlight(search-text),
+.budget-table-shell .table tbody ::highlight(current-search),
+.budget-table-shell .table tbody ::highlight(find) {
+  background-color: transparent;
+  color: inherit;
+}
+
+.budget-table-shell .table tbody mark {
+  background: transparent;
+  color: inherit;
 }
 
 .budget-table--wbs-tree-split .wbs-tree__id {
@@ -2089,27 +2188,32 @@ body.is-column-resizing {
   color: #6b7688;
 }
 
-/* L-shaped connector from the WBS id down into the EAC label. Grows across the
-   leftover lead so the turn always meets the Bud / EAC column. The -8px
-   reaches back through the cell padding to meet the row above. */
-.wbs-tree__elbow {
-  position: relative;
-  flex: 1 1 auto;
-  align-self: stretch;
-  min-width: 12px;
-  min-height: 20px;
+/* V3 marks the Bud / EAC lines with a leading hyphen instead of drawing a
+   connector, so the label block travels as one unit at the end of the cell. */
+.wbs-tree__leaf-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
-.wbs-tree__elbow::before {
-  content: '';
-  position: absolute;
-  top: -8px;
-  bottom: 50%;
-  left: 1px;
-  right: 0;
-  border-left: 1px solid #98a3b3;
-  border-bottom: 1px solid #98a3b3;
-  border-bottom-left-radius: 4px;
+.wbs-tree__leaf-marker {
+  color: #6b7688;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+}
+
+/* Fixed slot on every Bud / EAC line, so the at-risk flag never shifts the
+   hyphen and label out of their shared column. Red is CP error text, matching
+   the "(At Risk)" tag. */
+.wbs-tree__leaf-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+  width: 16px;
+  color: var(--color-error-text);
 }
 
 /* V3's standalone Name column. */
@@ -2500,8 +2604,9 @@ td.budget-table__num.wbs-health--over {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
-  padding: 4px 0 10px;
+  padding: 4px 12px 10px;
 }
 
 .budget-create-chrome {
@@ -2737,8 +2842,98 @@ td.budget-table__num.wbs-health--over {
 
 .budget-toolbar__group {
   display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Harmony CP input styling; only the height is raised to match the toolbar row. */
+.budget-toolbar__filter .dropdown__trigger {
+  min-height: 28px;
+  height: auto;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  background-color: var(--input-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-04);
+}
+
+.budget-toolbar__filter .dropdown__trigger:hover {
+  background-color: var(--hover-bg);
+}
+
+.budget-toolbar__filter.is-open .dropdown__chevron {
+  transform: none;
+}
+
+.budget-toolbar__selection-field .input-form-wrapper {
+  display: inline-flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
+}
+
+.budget-toolbar__selection-field .input-form-wrapper__label,
+.budget-toolbar__selection-field .label {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.budget-toolbar__selection-field .input {
+  width: 10rem;
+  min-height: 28px;
+  height: 28px;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  color: var(--text-primary);
+  background-color: var(--input-disabled-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-04);
+}
+
+.budget-toolbar__selection-field--project .input,
+.budget-toolbar__selection-field--wbs .input {
+  width: 16rem;
+}
+
+.budget-toolbar__selection-field--compact .input {
+  width: 8.5rem;
+}
+
+.budget-panel__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px 4px;
+  background: #fff;
+}
+
+/* Content-height so the resize gutter stops at the last row instead of running
+   down the empty space below the table. */
+.budget-panel__body .wbs-split {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.budget-panel__body .budget-split-table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Selected row mirrors the active left-sidebar item. */
+.budget-toolbar__filter .dropdown__item.is-selected {
+  color: var(--text-inverse);
+  background-color: var(--theme-primary);
+}
+
+.budget-toolbar__filter .dropdown__item.is-selected:hover {
+  background-color: var(--theme-primary-hover);
 }
 
 .budget-toolbar__delete.btn,
@@ -2916,7 +3111,14 @@ td.budget-table__num.wbs-health--over {
 
 .budget-table-shell .table tbody tr.is-selected > td.is-active-cell,
 .budget-table-shell .table tbody tr.table-row--selected > td.is-active-cell {
-  background: #ffffff !important;
+  background: var(--alert-chip-disabled-bg) !important;
+}
+
+.budget-table--wbs-tree tbody tr:focus,
+.budget-table--wbs-tree tbody tr:focus-visible,
+.budget-table--wbs-tree tbody td:focus,
+.budget-table--wbs-tree tbody td:focus-visible {
+  outline: none;
 }
 
 .budget-table-shell .table tbody tr.is-selected + tr > td,
@@ -3417,64 +3619,154 @@ td.budget-table__num.wbs-health--over {
 /* ---------------------------------------------------------------------------
    Status cell fills — declared last on purpose
 
-   Status only ever lands on Bud and EAC rows, and those rows paint every cell
-   with an !important fill. The tone class is repeated to out-specify that row
-   fill (and its :hover twin), and the block sits last so source order can't
-   undo it either.
+   Status lands on Bud/EAC rows in V2 and on the folded Bud WBS row in V3.
+   Those rows paint every cell with an !important fill, so the tone class is
+   stacked with the tree-row selectors to out-specify the row fill (and its
+   :hover / selected twins).
    --------------------------------------------------------------------------- */
 
-/* Approved / good */
 .budget-table-shell
-  .table
+  .table.budget-table--wbs-tree
   tbody
-  tr
-  > td.budget-status-cell--approved.budget-status-cell--approved.budget-status-cell--approved,
+  tr.wbs-tree__row
+  > td.budget-status-cell.budget-status-cell--approved,
 .budget-table-shell
-  .table
+  .table.budget-table--wbs-tree
   tbody
-  tr:hover
-  > td.budget-status-cell--approved.budget-status-cell--approved.budget-status-cell--approved {
+  tr.wbs-tree__row:hover
+  > td.budget-status-cell.budget-status-cell--approved,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.is-selected
+  > td.budget-status-cell.budget-status-cell--approved,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.table-row--selected
+  > td.budget-status-cell.budget-status-cell--approved {
   background: #90ee90 !important;
 }
 
-/* Complete / done */
 .budget-table-shell
-  .table
+  .table.budget-table--wbs-tree
   tbody
-  tr
-  > td.budget-status-cell--complete.budget-status-cell--complete.budget-status-cell--complete,
+  tr.wbs-tree__row
+  > td.budget-status-cell.budget-status-cell--complete,
 .budget-table-shell
-  .table
+  .table.budget-table--wbs-tree
   tbody
-  tr:hover
-  > td.budget-status-cell--complete.budget-status-cell--complete.budget-status-cell--complete {
+  tr.wbs-tree__row:hover
+  > td.budget-status-cell.budget-status-cell--complete,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.is-selected
+  > td.budget-status-cell.budget-status-cell--complete,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.table-row--selected
+  > td.budget-status-cell.budget-status-cell--complete {
   background: #ffff99 !important;
 }
 
-/* Working / in progress */
+/* Working / in progress — same pink used in Project integrated in Bud (V3). */
 .budget-table-shell
-  .table
+  .table.budget-table--wbs-tree
   tbody
-  tr
-  > td.budget-status-cell--working.budget-status-cell--working.budget-status-cell--working,
+  tr.wbs-tree__row
+  > td.budget-status-cell.budget-status-cell--working,
 .budget-table-shell
-  .table
+  .table.budget-table--wbs-tree
   tbody
-  tr:hover
-  > td.budget-status-cell--working.budget-status-cell--working.budget-status-cell--working {
+  tr.wbs-tree__row:hover
+  > td.budget-status-cell.budget-status-cell--working,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.is-selected
+  > td.budget-status-cell.budget-status-cell--working,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.table-row--selected
+  > td.budget-status-cell.budget-status-cell--working {
   background: #ffb3ba !important;
 }
 
-/* Incomplete / pending */
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row
+  > td.budget-status-cell.budget-status-cell--incomplete,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row:hover
+  > td.budget-status-cell.budget-status-cell--incomplete,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.is-selected
+  > td.budget-status-cell.budget-status-cell--incomplete,
+.budget-table-shell
+  .table.budget-table--wbs-tree
+  tbody
+  tr.wbs-tree__row.table-row--selected
+  > td.budget-status-cell.budget-status-cell--incomplete {
+  background: #e0e0e0 !important;
+}
+
+/* Fallback for the grouped-column WBS table (V1). */
 .budget-table-shell
   .table
   tbody
   tr
-  > td.budget-status-cell--incomplete.budget-status-cell--incomplete.budget-status-cell--incomplete,
+  > td.budget-status-cell.budget-status-cell--approved,
 .budget-table-shell
   .table
   tbody
   tr:hover
-  > td.budget-status-cell--incomplete.budget-status-cell--incomplete.budget-status-cell--incomplete {
+  > td.budget-status-cell.budget-status-cell--approved {
+  background: #90ee90 !important;
+}
+
+.budget-table-shell
+  .table
+  tbody
+  tr
+  > td.budget-status-cell.budget-status-cell--complete,
+.budget-table-shell
+  .table
+  tbody
+  tr:hover
+  > td.budget-status-cell.budget-status-cell--complete {
+  background: #ffff99 !important;
+}
+
+.budget-table-shell
+  .table
+  tbody
+  tr
+  > td.budget-status-cell.budget-status-cell--working,
+.budget-table-shell
+  .table
+  tbody
+  tr:hover
+  > td.budget-status-cell.budget-status-cell--working {
+  background: #ffb3ba !important;
+}
+
+.budget-table-shell
+  .table
+  tbody
+  tr
+  > td.budget-status-cell.budget-status-cell--incomplete,
+.budget-table-shell
+  .table
+  tbody
+  tr:hover
+  > td.budget-status-cell.budget-status-cell--incomplete {
   background: #e0e0e0 !important;
 }

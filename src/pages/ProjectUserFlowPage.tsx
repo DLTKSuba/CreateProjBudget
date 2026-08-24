@@ -7,6 +7,7 @@ import { Checkbox } from '../components/harmony/Checkbox'
 import { Dialog } from '../components/harmony/Dialog'
 import { Dropdown } from '../components/harmony/Dropdown'
 import { Icon } from '../components/harmony/Icon'
+import { Input } from '../components/harmony/Input'
 import { RadioButton } from '../components/harmony/RadioButton'
 import { ShellLayout } from '../components/harmony/ShellLayout'
 import { Stepper } from '../components/harmony/Stepper'
@@ -29,6 +30,11 @@ const CREATE_BUDGET_SEGMENTS = [
 ] as const
 
 const PROJECT_CREATED_MESSAGE = 'Project Budget/EAC created'
+
+const PROJECT_FILTER_OPTIONS = [
+  { value: 'all', label: 'All Projects' },
+  { value: 'active', label: 'All Active Projects' },
+] as const
 
 /* The hierarchical tree is the design we are taking forward, so it leads the
    list; the earlier ideas stay selectable for comparison but are marked as
@@ -266,12 +272,6 @@ const BUDGET_WIZARD_STEP_LABELS = [
   'Select WBS',
   'Create Project Budget/EAC',
 ] as const
-
-function formatSelectedProjectCaption(projectId: string) {
-  const digits = projectId.replace(/^PROJ-?/i, '')
-  const projectName = PROJECT_BUDGET_ROWS.find((row) => row.id === projectId)?.name ?? ''
-  return projectName ? `Proj ${digits} ${projectName}` : `Proj ${digits}`
-}
 
 type ProjectBudgetRow = {
   id: string
@@ -580,13 +580,6 @@ const PROJECT_WBS_ROWS: ProjectWbsRow[] = [
   },
 ]
 
-function formatSelectedWbsCaption(wbsId: string) {
-  const digits = wbsId.replace(/^PROJ-?/i, '')
-  const wbsName = PROJECT_WBS_ROWS.find((row) => row.id === wbsId)?.name ?? ''
-  if (!wbsName) return digits
-  return `${digits} ${wbsName}`
-}
-
 const PRESET_COMPLETE_PROJECT_ID = 'PROJ-000000000000010'
 
 function isWbsEndingInDot2(wbsId: string) {
@@ -769,6 +762,8 @@ function buildWbsTree(rows: ProjectWbsRow[]): WbsTreeNode[] {
 }
 
 const WBS_EMPTY_STATUS_IDS = new Set([
+  'PROJ-00100.1.03',
+  'PROJ-00100.1.05',
   'PROJ-00100.2.01',
   'PROJ-00100.2.04',
   'PROJ-00100.2.05',
@@ -779,6 +774,7 @@ function resolveWbsLeafStatus(
   wbsId: string,
   type: 'budget' | 'eac',
   rowData: Record<string, WbsCellData>,
+  workingEac = false,
 ): string {
   const raw =
     type === 'budget' ? rowData.budgetStatus.display : rowData.eacStatus.display
@@ -787,15 +783,18 @@ function resolveWbsLeafStatus(
   if (WBS_EMPTY_STATUS_IDS.has(wbsId)) return ''
   if (type === 'budget') return raw && raw !== '—' ? raw : 'Working'
   const eacExists = rowData.eacExists.display === 'Yes'
-  return eacExists && raw && raw !== '—' ? raw : ''
+  if (!eacExists) return ''
+  if (raw && raw !== '—') return raw
+  return workingEac ? 'Working' : ''
 }
 
 function buildWbsTreeLeafData(
   wbsId: string,
   rowData: Record<string, WbsCellData>,
   type: 'budget' | 'eac',
+  workingEac = false,
 ): Record<string, WbsCellData> {
-  const status = resolveWbsLeafStatus(wbsId, type, rowData)
+  const status = resolveWbsLeafStatus(wbsId, type, rowData, workingEac)
   /* Version Type, Closed Period and the period dates are Budget/EAC fields, so
      they are carried on the leaf rows rather than the WBS row. */
   const shared = {
@@ -970,9 +969,11 @@ const BUDGET_RESOURCE_ROWS: BudgetResourceRow[] = [
 
 export function ProjectUserFlowPage() {
   const [wizardStep, setWizardStep] = useState(0)
-  const [includeInactive, setIncludeInactive] = useState(false)
+  const [projectFilter, setProjectFilter] = useState<(typeof PROJECT_FILTER_OPTIONS)[number]['value']>(
+    'active',
+  )
   const [selectedProjectId, setSelectedProjectId] = useState(PROJECT_BUDGET_ROWS[0]?.id ?? '')
-  const [selectedWbsId, setSelectedWbsId] = useState(PROJECT_WBS_ROWS[0]?.id ?? '')
+  const [selectedWbsId, setSelectedWbsId] = useState('')
   // Tracks the exact WBS tree row that was last clicked. Parent rows use the plain
   // WBS id; BUD/EAC child rows use `${wbsId}::bud` / `${wbsId}::eac`.
   const [activeWbsRowKey, setActiveWbsRowKey] = useState<string | null>(null)
@@ -1005,7 +1006,6 @@ export function ProjectUserFlowPage() {
     'commit' | 'complete' | 'approve'
   >('commit')
   const [markAsFinal, setMarkAsFinal] = useState(false)
-  const [createEacEnabled, setCreateEacEnabled] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [projectCreated, setProjectCreated] = useState(false)
   const [budgetCommitted, setBudgetCommitted] = useState(false)
@@ -1015,9 +1015,20 @@ export function ProjectUserFlowPage() {
   const [finalizedWbsKeys, setFinalizedWbsKeys] = useState<string[]>([])
   const isWbsStep = wizardStep === 1
   const isCreateStep = wizardStep === 2
+  const isProjectStep = wizardStep === 0
   const isEacTab = createBudgetTab === 'create-eac'
+  const selectedProjectName =
+    PROJECT_BUDGET_ROWS.find((row) => row.id === selectedProjectId)?.name ?? ''
+  const selectedProjectValue = selectedProjectId
+    ? selectedProjectName
+      ? `${selectedProjectId} ${selectedProjectName}`
+      : selectedProjectId
+    : ''
 
   const selectedWbs = PROJECT_WBS_ROWS.find((row) => row.id === selectedWbsId)
+  const selectedWbsValue = selectedWbs
+    ? `${selectedWbs.id} ${selectedWbs.name}`
+    : ''
   const presetComplete = isPresetCompleteSelection(selectedProjectId, selectedWbsId)
   const isWbsFinalized = (projectId: string, wbsId: string) =>
     finalizedWbsKeys.includes(`${projectId}::${wbsId}`)
@@ -1031,6 +1042,44 @@ export function ProjectUserFlowPage() {
     presetComplete || selectionFinalized || budgetMarkedFinal ? 'Final' : 'Committed'
   const eacStatus =
     presetComplete || selectionFinalized || eacMarkedFinal ? 'Final' : 'Committed'
+  /* The toolbar mirrors the Bud/EAC lines in the tree, so a WBS whose leaf has no
+     status there reads as empty here too. */
+  const selectedWbsLeafStatus = (type: 'budget' | 'eac') => {
+    if (!selectedWbs) return ''
+    const rowData = computeWbsRowData(selectedWbs, {
+      version: createStepVersion,
+      budgetStatus: selectionHasFinalBudget ? 'Final' : selectedWbs.status,
+      eacVersion: createStepVersion,
+      eacStatus: selectionHasFinalBudget ? 'Final' : '',
+    })
+    const isFirstTreeRoot = selectedWbs.id === buildWbsTree(PROJECT_WBS_ROWS)[0]?.row.id
+    return resolveWbsLeafStatus(
+      selectedWbs.id,
+      type,
+      rowData,
+      wbsDesignVersion === 'v2' && isFirstTreeRoot,
+    )
+  }
+
+  const summarizeLeaf = (status: string, markedFinal: boolean, finalStatus: string) => {
+    if (markedFinal) return `${createStepVersion} / ${finalStatus}`
+    return status ? `${createStepVersion} / ${status}` : ''
+  }
+
+  const selectedBudLeafStatus = selectedWbsLeafStatus('budget')
+  const selectedEacLeafStatus = selectedWbsLeafStatus('eac')
+  const createEacTabEnabled = selectedBudLeafStatus === 'Working'
+
+  const selectedBudSummary = summarizeLeaf(
+    selectedBudLeafStatus,
+    Boolean(selectedWbs) && budgetMarkedFinal,
+    budgetStatus,
+  )
+  const selectedEacSummary = summarizeLeaf(
+    selectedEacLeafStatus,
+    Boolean(selectedWbs) && eacMarkedFinal,
+    eacStatus,
+  )
 
   const formatCreateStepCaption = (includeEac: boolean) => {
     const budCaption = `Bud / ${createStepVersion} / ${budgetStatus}`
@@ -1043,13 +1092,18 @@ export function ProjectUserFlowPage() {
 
     setSelectedProjectId(projectId)
     setSelectedWbsId(wbsId)
-    setCreateEacEnabled(true)
     setBudgetCommitted(true)
     setEacCommitted(true)
     setProjectCreated(true)
     setToastMessage(null)
     return true
   }
+
+  useEffect(() => {
+    if (!createEacTabEnabled && createBudgetTab === 'create-eac') {
+      setCreateBudgetTab('create-budget')
+    }
+  }, [createEacTabEnabled, createBudgetTab])
 
   useEffect(() => {
     if (!toastMessage) return
@@ -1086,13 +1140,11 @@ export function ProjectUserFlowPage() {
     }
 
     if (markAsFinal) {
-      setCreateEacEnabled(true)
       setBudgetCommitted(true)
       setBudgetMarkedFinal(true)
       setToastMessage('Budget successfully marked as final')
     }
     if (switchToEac) {
-      setCreateEacEnabled(true)
       setBudgetCommitted(true)
       setCreateBudgetTab('create-eac')
     }
@@ -1104,14 +1156,12 @@ export function ProjectUserFlowPage() {
       if (index === 0) {
         return {
           label: 'Selected Project',
-          description: formatSelectedProjectCaption(selectedProjectId),
           completed: true,
         }
       }
       if (index === 1) {
         return {
           label: 'Selected WBS',
-          description: formatSelectedWbsCaption(selectedWbsId),
           completed: true,
         }
       }
@@ -1124,14 +1174,12 @@ export function ProjectUserFlowPage() {
     if (index === 0 && wizardStep > 0) {
       return {
         label: 'Selected Project',
-        description: formatSelectedProjectCaption(selectedProjectId),
         completed: true,
       }
     }
     if (index === 1 && wizardStep > 1) {
       return {
         label: 'Selected WBS',
-        description: formatSelectedWbsCaption(selectedWbsId),
         completed: true,
       }
     }
@@ -1152,6 +1200,10 @@ export function ProjectUserFlowPage() {
       return
     }
     setSelectedProjectId(projectId)
+    if (projectId !== selectedProjectId) {
+      setSelectedWbsId('')
+      setActiveWbsRowKey(null)
+    }
     setActiveCellColumn(column)
   }
 
@@ -1178,7 +1230,7 @@ export function ProjectUserFlowPage() {
   const resetWizardToSelectProject = () => {
     setWizardStep(0)
     setSelectedProjectId(PROJECT_BUDGET_ROWS[0]?.id ?? '')
-    setSelectedWbsId(PROJECT_WBS_ROWS[0]?.id ?? '')
+    setSelectedWbsId('')
     setActiveWbsRowKey(null)
     {
       const firstRootId = buildWbsTree(PROJECT_WBS_ROWS)[0]?.row.id
@@ -1192,7 +1244,6 @@ export function ProjectUserFlowPage() {
     setCommitDialogMode('budget')
     setCommitWorkflow('commit')
     setMarkAsFinal(false)
-    setCreateEacEnabled(false)
     setToastMessage(null)
     setProjectCreated(false)
     setBudgetCommitted(false)
@@ -1206,10 +1257,6 @@ export function ProjectUserFlowPage() {
   }
 
   const goToStep = (step: number) => {
-    if (step === 0) {
-      resetWizardToSelectProject()
-      return
-    }
     setWizardStep(step)
     setActiveCellColumn(step === 2 ? 'type' : 'id')
   }
@@ -1342,9 +1389,10 @@ export function ProjectUserFlowPage() {
      lets the WBS column shrink to the id plus the Bud/EAC label. */
   const splitWbsName = wbsDesignVersion === 'v3'
 
-  /* V3 leans on the elbow connector to tie a WBS row to its EAC, so the risk
-     callout would only compete with it. */
+  /* V3 ties the WBS row to its Bud / EAC lines with a leading hyphen and flags
+     the at-risk EAC with an icon instead of the "(At Risk)" text tag. */
   const riskTagEnabled = wbsDesignVersion !== 'v3'
+  const hyphenLeafMarker = wbsDesignVersion === 'v3'
   const treeColumns: WbsColumnDef[] = splitWbsName
     ? WBS_TREE_COLUMNS.flatMap((column) =>
         column.key === 'tree'
@@ -1682,6 +1730,8 @@ export function ProjectUserFlowPage() {
     const rowData = computeWbsRowData(node.row, ctx)
     // V3 folds Bud onto the WBS row (only EAC stays a child).
     const budgetOnWbs = wbsDesignVersion === 'v3'
+    /* V2's leading WBS row demos a Bud and an EAC that are both still Working. */
+    const workingEac = wbsDesignVersion === 'v2' && node.row.id === wbsTree[0]?.row.id
     const modifier = healthModifierFor(computeWbsHealth(node.row).level)
     const leafKinds: ReadonlyArray<{
       key: 'bud' | 'eac'
@@ -1739,7 +1789,17 @@ export function ProjectUserFlowPage() {
               )}
             </span>
             {budgetOnWbs ? (
-              <span className="wbs-tree__leaf-label">Bud</span>
+              <span className="wbs-tree__leaf-tail">
+                {hyphenLeafMarker ? (
+                  <span className="wbs-tree__leaf-marker" aria-hidden="true">
+                    -
+                  </span>
+                ) : null}
+                <span className="wbs-tree__leaf-label">Bud</span>
+                {hyphenLeafMarker ? (
+                  <span className="wbs-tree__leaf-flag" aria-hidden="true" />
+                ) : null}
+              </span>
             ) : null}
           </span>
         </td>
@@ -1759,9 +1819,10 @@ export function ProjectUserFlowPage() {
     if (isExpanded) {
       leafKinds.forEach((leaf) => {
         const isLeafSelected = highlightedWbsRowKey === `${node.row.id}::${leaf.key}`
-        const showRiskTag =
-          riskTagEnabled && leaf.key === 'eac' && !riskFlag.firstEacTagged
-        if (showRiskTag) riskFlag.firstEacTagged = true
+        const isFirstEac = leaf.key === 'eac' && !riskFlag.firstEacTagged
+        const showRiskTag = riskTagEnabled && isFirstEac
+        const showRiskIcon = hyphenLeafMarker && isFirstEac
+        if (isFirstEac && (showRiskTag || showRiskIcon)) riskFlag.firstEacTagged = true
         rows.push(
           <tr
             key={`${node.row.id}-${leaf.key}`}
@@ -1784,9 +1845,7 @@ export function ProjectUserFlowPage() {
                 <span className="wbs-tree__cell-inner">
                   <span className="wbs-tree__lead">
                     <span className="wbs-tree__toggle-spacer" aria-hidden="true" />
-                    {budgetOnWbs ? (
-                      <span className="wbs-tree__elbow" aria-hidden="true" />
-                    ) : (
+                    {budgetOnWbs ? null : (
                       <>
                         <span className="wbs-tree__leaf-label">{leaf.label}</span>
                         {showRiskTag ? (
@@ -1796,7 +1855,30 @@ export function ProjectUserFlowPage() {
                     )}
                   </span>
                   {budgetOnWbs ? (
-                    <span className="wbs-tree__leaf-label">{leaf.label}</span>
+                    <span className="wbs-tree__leaf-tail">
+                      {hyphenLeafMarker ? (
+                        <span className="wbs-tree__leaf-marker" aria-hidden="true">
+                          -
+                        </span>
+                      ) : null}
+                      <span className="wbs-tree__leaf-label">{leaf.label}</span>
+                      {hyphenLeafMarker ? (
+                        <span
+                          className="wbs-tree__leaf-flag"
+                          {...(showRiskIcon
+                            ? {
+                                role: 'img',
+                                'aria-label': 'EAC is at risk',
+                                title: 'EAC is at risk',
+                              }
+                            : { 'aria-hidden': true })}
+                        >
+                          {showRiskIcon ? (
+                            <Icon name="exclamation-triangle" size="sm" />
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </span>
                   ) : null}
                 </span>
               </td>
@@ -1805,7 +1887,7 @@ export function ProjectUserFlowPage() {
               <td className="wbs-tree__cell wbs-tree__name-cell" />
             ) : null}
             {renderWbsTreeCells(
-              buildWbsTreeLeafData(node.row.id, rowData, leaf.type),
+              buildWbsTreeLeafData(node.row.id, rowData, leaf.type, workingEac),
               modifier,
               'budEac',
               pane,
@@ -1976,10 +2058,7 @@ export function ProjectUserFlowPage() {
             })
             const health = computeWbsHealth(row)
             const healthModifier = healthModifierFor(health.level)
-            const cellClass = (column: BudgetTableColumn, extra?: string) =>
-              [extra, isSelected && activeCellColumn === column ? 'is-active-cell' : undefined]
-                .filter(Boolean)
-                .join(' ') || undefined
+            const cellClass = (_column: BudgetTableColumn, extra?: string) => extra
 
             return (
               <tr
@@ -2039,10 +2118,7 @@ export function ProjectUserFlowPage() {
           ]
         : PROJECT_BUDGET_ROWS.map((row) => {
             const isSelected = row.id === selectedProjectId
-            const cellClass = (column: BudgetTableColumn, extra?: string) =>
-              [extra, isSelected && activeCellColumn === column ? 'is-active-cell' : undefined]
-                .filter(Boolean)
-                .join(' ') || undefined
+            const cellClass = (_column: BudgetTableColumn, extra?: string) => extra
 
             return (
               <tr
@@ -2239,7 +2315,10 @@ export function ProjectUserFlowPage() {
             size="sm"
             variant="secondary"
             className="budget-header-reset"
-            onClick={handleResetStatuses}
+            onClick={() => {
+              handleResetStatuses()
+              resetWizardToSelectProject()
+            }}
           >
             Reset
           </Button>
@@ -2311,24 +2390,79 @@ export function ProjectUserFlowPage() {
             />
           </div>
 
+          <div className="budget-toolbar">
+            <div className="budget-toolbar__group">
+              {isProjectStep ? (
+                <Dropdown
+                  className="budget-toolbar__filter"
+                  options={PROJECT_FILTER_OPTIONS.map((option) => ({ ...option }))}
+                  value={projectFilter}
+                  triggerFixedWidth="12rem"
+                  onChange={(value) =>
+                    setProjectFilter(value as (typeof PROJECT_FILTER_OPTIONS)[number]['value'])
+                  }
+                />
+              ) : null}
+              <div className="budget-toolbar__selection-field budget-toolbar__selection-field--project">
+                <Input
+                  label="Selected project"
+                  labelVariant="inline"
+                  value={selectedProjectValue}
+                  disabled
+                  readOnly
+                />
+              </div>
+              <div className="budget-toolbar__selection-field budget-toolbar__selection-field--wbs">
+                <Input
+                  label="Selected WBS"
+                  labelVariant="inline"
+                  value={selectedWbsValue}
+                  disabled
+                  readOnly
+                />
+              </div>
+              <div className="budget-toolbar__selection-field budget-toolbar__selection-field--compact">
+                <Input
+                  label="BUD"
+                  labelVariant="inline"
+                  value={selectedBudSummary}
+                  disabled
+                  readOnly
+                />
+              </div>
+              <div className="budget-toolbar__selection-field budget-toolbar__selection-field--compact">
+                <Input
+                  label="EAC"
+                  labelVariant="inline"
+                  value={selectedEacSummary}
+                  disabled
+                  readOnly
+                />
+              </div>
+            </div>
+          </div>
+
           {isCreateStep ? (
-            <div className="budget-create-chrome">
-              <div className="budget-create-chrome__tabs-row">
+            <section
+              className="budget-panel"
+              aria-label={isEacTab ? 'Create EAC' : 'Create Budget'}
+            >
+              <header className="budget-panel__header budget-panel__header--tabs">
                 <TabStrip
                   className={`budget-create-tabs${
-                    createEacEnabled ? ' budget-create-tabs--eac-enabled' : ''
+                    createEacTabEnabled ? ' budget-create-tabs--eac-enabled' : ''
                   }`}
                   overflowMode="none"
                   tabs={CREATE_BUDGET_TABS.map((tab) => ({
                     ...tab,
                     active: tab.id === createBudgetTab,
-                    disabled: tab.id === 'create-eac' && !createEacEnabled,
+                    disabled: tab.id === 'create-eac' && !createEacTabEnabled,
                   }))}
                   onTabSelected={(tabId) => {
                     setCreateBudgetTab(tabId as (typeof CREATE_BUDGET_TABS)[number]['id'])
                   }}
                 />
-                <div className="budget-create-chrome__actions">
+                <div className="budget-panel__actions">
                   {isEacTab ? (
                     projectCreated ? (
                       <Button
@@ -2385,169 +2519,216 @@ export function ProjectUserFlowPage() {
                     </>
                   )}
                 </div>
+              </header>
+              <div className="budget-panel__toolbar">
+                <div className="budget-create-chrome__segments">
+                  <ButtonGroup variant="default" size="sm" className="budget-create-segments">
+                    {CREATE_BUDGET_SEGMENTS.map((segment) => (
+                      <Button
+                        key={segment.id}
+                        size="sm"
+                        buttonType="theme"
+                        variant={createBudgetSegment === segment.id ? 'primary' : 'outline'}
+                        aria-pressed={createBudgetSegment === segment.id}
+                        onClick={() => setCreateBudgetSegment(segment.id)}
+                      >
+                        {segment.label}
+                      </Button>
+                    ))}
+                  </ButtonGroup>
+                </div>
               </div>
-
-              <div className="budget-create-chrome__segments">
-                <ButtonGroup variant="default" size="sm" className="budget-create-segments">
-                  {CREATE_BUDGET_SEGMENTS.map((segment) => (
-                    <Button
-                      key={segment.id}
-                      size="sm"
-                      buttonType="theme"
-                      variant={createBudgetSegment === segment.id ? 'primary' : 'outline'}
-                      aria-pressed={createBudgetSegment === segment.id}
-                      onClick={() => setCreateBudgetSegment(segment.id)}
-                    >
-                      {segment.label}
-                    </Button>
-                  ))}
-                </ButtonGroup>
-              </div>
-            </div>
-          ) : null}
-
-          <div className="budget-toolbar">
-            {isCreateStep ? (
-              <div className="budget-toolbar__group">
-                <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
-                  Fill
-                </Button>
-                <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
-                  Distribute
-                </Button>
-                <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
-                  Delete
-                </Button>
-              </div>
-            ) : isWbsStep ? (
-              <div className="budget-toolbar__group">
-                {isWbsTreeVersion ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="budget-toolbar__secondary"
-                      onClick={() => setAllWbsNodesExpanded(true)}
-                    >
-                      Expand all
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="budget-toolbar__secondary"
-                      onClick={() => setAllWbsNodesExpanded(false)}
-                    >
-                      Collapse all
-                    </Button>
-                  </>
-                ) : null}
-                <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
-                  Delete
-                </Button>
-              </div>
-            ) : (
-              <Checkbox
-                label="Include Inactive Projects"
-                checked={includeInactive}
-                onChange={(event) => setIncludeInactive(event.target.checked)}
-              />
-            )}
-            <div className="budget-toolbar__actions">
-              {isCreateStep ? (
-                <>
+              <div className="budget-panel__toolbar">
+                <div className="budget-toolbar__group">
+                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
+                    Fill
+                  </Button>
+                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
+                    Distribute
+                  </Button>
+                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
+                    Delete
+                  </Button>
+                </div>
+                <div className="budget-toolbar__actions">
                   <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
                     New
                   </Button>
                   <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
                     Add Resources in bulk
                   </Button>
-                </>
-              ) : null}
-              {isWbsStep ? (
-                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon="chevron-down"
+                    iconPosition="right"
+                    className="budget-toolbar__query"
+                  >
+                    Query
+                  </Button>
+                </div>
+              </div>
+              <div className="budget-panel__body">
+                <div className="budget-split-table" role="group" aria-label="Resource budget table">
+                  <div className="budget-split-table__pane budget-split-table__pane--fixed budget-table-shell">
+                    <Table
+                      className="budget-table budget-table--resources budget-table--resources-fixed"
+                      headerVariant="gray"
+                      header={tableHeader}
+                      body={tableBody}
+                    />
+                  </div>
+                  <div className="budget-split-table__gutter" aria-hidden="true" />
+                  <div className="budget-split-table__pane budget-split-table__pane--scroll budget-table-shell budget-table-shell--scroll">
+                    <Table
+                      className="budget-table budget-table--resources budget-table--resources-scroll"
+                      headerVariant="gray"
+                      header={resourceScrollHeader}
+                      body={resourceScrollBody}
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+          ) : isWbsStep ? (
+            <section className="budget-panel" aria-labelledby="wbs-panel-title">
+              <header className="budget-panel__header">
+                <h2 id="wbs-panel-title" className="budget-panel__title">
+                  Work Breakdown Structures (WBS)
+                </h2>
+              </header>
+              <div className="budget-panel__toolbar">
+                <div className="budget-toolbar__group">
+                  {isWbsTreeVersion ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="budget-toolbar__secondary"
+                        onClick={() => setAllWbsNodesExpanded(true)}
+                      >
+                        Expand all
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="budget-toolbar__secondary"
+                        onClick={() => setAllWbsNodesExpanded(false)}
+                      >
+                        Collapse all
+                      </Button>
+                    </>
+                  ) : null}
+                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
+                    Delete
+                  </Button>
+                </div>
+                <div className="budget-toolbar__actions">
                   <Button size="sm" variant="outline" disabled className="budget-toolbar__action">
                     Modify
                   </Button>
                   <Button size="sm" variant="outline" disabled className="budget-toolbar__action">
                     Compare Versions
                   </Button>
-                </>
-              ) : null}
-              <Button
-                size="sm"
-                variant="outline"
-                icon="chevron-down"
-                iconPosition="right"
-                className="budget-toolbar__query"
-              >
-                Query
-              </Button>
-            </div>
-          </div>
-
-          {isCreateStep ? (
-            <div className="budget-split-table" role="group" aria-label="Resource budget table">
-              <div className="budget-split-table__pane budget-split-table__pane--fixed budget-table-shell">
-                <Table
-                  className="budget-table budget-table--resources budget-table--resources-fixed"
-                  headerVariant="gray"
-                  header={tableHeader}
-                  body={tableBody}
-                />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon="chevron-down"
+                    iconPosition="right"
+                    className="budget-toolbar__query"
+                  >
+                    Query
+                  </Button>
+                </div>
               </div>
-              <div className="budget-split-table__gutter" aria-hidden="true" />
-              <div className="budget-split-table__pane budget-split-table__pane--scroll budget-table-shell budget-table-shell--scroll">
-                <Table
-                  className="budget-table budget-table--resources budget-table--resources-scroll"
-                  headerVariant="gray"
-                  header={resourceScrollHeader}
-                  body={resourceScrollBody}
-                />
+              <div className="budget-panel__body">
+                {isWbsTreeVersion ? (
+                  <div
+                    className="wbs-split"
+                    role="group"
+                    aria-label="WBS budget table"
+                  >
+                    <div
+                      className="wbs-split__pane wbs-split__pane--frozen budget-table-shell budget-table-shell--scroll"
+                      style={
+                        {
+                          width: `${frozenPaneWidth}px`,
+                          '--wbs-table-width': `${frozenPaneNaturalWidth}px`,
+                        } as CSSProperties
+                      }
+                    >
+                      <Table
+                        className={wbsTreeTableClass}
+                        headerVariant="gray"
+                        header={wbsTreeHeaderFor('frozen')}
+                        body={wbsTreeBodyFor('frozen')}
+                      />
+                    </div>
+                    <span
+                      className="wbs-split__gutter"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize the frozen WBS columns"
+                      title="Drag to squeeze the frozen columns, double-click to reset"
+                      onPointerDown={startFrozenPaneResize}
+                      onDoubleClick={() => setFrozenPaneDragWidth(null)}
+                    />
+                    <div
+                      className="wbs-split__pane wbs-split__pane--scroll budget-table-shell budget-table-shell--scroll"
+                      style={{ '--wbs-table-width': `${wbsPaneWidth('scroll')}px` } as CSSProperties}
+                    >
+                      <Table
+                        className={wbsTreeTableClass}
+                        headerVariant="gray"
+                        header={wbsTreeHeaderFor('scroll')}
+                        body={wbsTreeBodyFor('scroll')}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="budget-table-shell budget-table-shell--scroll"
+                    style={{ '--wbs-table-width': `${wbsTableWidth}px` } as CSSProperties}
+                  >
+                    <Table
+                      className="budget-table budget-table--wbs budget-table--resizable"
+                      headerVariant="gray"
+                      header={tableHeader}
+                      body={tableBody}
+                    />
+                  </div>
+                )}
               </div>
-            </div>
-          ) : isWbsStep && isWbsTreeVersion ? (
-            <div
-              className="wbs-split"
-              role="group"
-              aria-label="WBS budget table"
-            >
-              <div
-                className="wbs-split__pane wbs-split__pane--frozen budget-table-shell budget-table-shell--scroll"
-                style={
-                  {
-                    width: `${frozenPaneWidth}px`,
-                    '--wbs-table-width': `${frozenPaneNaturalWidth}px`,
-                  } as CSSProperties
-                }
-              >
-                <Table
-                  className={wbsTreeTableClass}
-                  headerVariant="gray"
-                  header={wbsTreeHeaderFor('frozen')}
-                  body={wbsTreeBodyFor('frozen')}
-                />
+            </section>
+          ) : isProjectStep ? (
+            <section className="budget-panel" aria-labelledby="projects-panel-title">
+              <header className="budget-panel__header">
+                <h2 id="projects-panel-title" className="budget-panel__title">
+                  Projects
+                </h2>
+                <div className="budget-panel__actions">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon="chevron-down"
+                    iconPosition="right"
+                    className="budget-toolbar__query"
+                  >
+                    Query
+                  </Button>
+                </div>
+              </header>
+              <div className="budget-panel__body">
+                <div className="budget-table-shell budget-table-shell--scroll">
+                  <Table
+                    className="budget-table budget-table--projects"
+                    headerVariant="gray"
+                    header={tableHeader}
+                    body={tableBody}
+                  />
+                </div>
               </div>
-              <span
-                className="wbs-split__gutter"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize the frozen WBS columns"
-                title="Drag to squeeze the frozen columns, double-click to reset"
-                onPointerDown={startFrozenPaneResize}
-                onDoubleClick={() => setFrozenPaneDragWidth(null)}
-              />
-              <div
-                className="wbs-split__pane wbs-split__pane--scroll budget-table-shell budget-table-shell--scroll"
-                style={{ '--wbs-table-width': `${wbsPaneWidth('scroll')}px` } as CSSProperties}
-              >
-                <Table
-                  className={wbsTreeTableClass}
-                  headerVariant="gray"
-                  header={wbsTreeHeaderFor('scroll')}
-                  body={wbsTreeBodyFor('scroll')}
-                />
-              </div>
-            </div>
+            </section>
           ) : (
             <div
               className="budget-table-shell budget-table-shell--scroll"
