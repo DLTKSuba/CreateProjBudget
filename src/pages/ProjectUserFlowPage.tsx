@@ -18,6 +18,7 @@ import type { RightSidebarSection } from '../components/harmony/RightSidebar'
 import './ProjectUserFlowPage.css'
 
 const CREATE_BUDGET_TABS = [
+  { id: 'create-blank-budget', label: 'Create Blank Budget' },
   { id: 'create-budget', label: 'Create Budget' },
   { id: 'create-eac', label: 'Create EAC' },
 ] as const
@@ -34,7 +35,18 @@ const PROJECT_CREATED_MESSAGE = 'Project Budget/EAC created'
 const PROJECT_FILTER_OPTIONS = [
   { value: 'all', label: 'All Projects' },
   { value: 'active', label: 'All Active Projects' },
+  { value: 'active-only', label: 'Active Projects' },
+  { value: 'with-budget-eac', label: 'Projects with Budget/EAC' },
+  { value: 'active-inactive', label: 'Active And Inactive Projects' },
 ] as const
+
+const WBS_ROW_ACTION_OPTIONS = [
+  { value: 'create-blank-bud', label: 'Create Blank Bud' },
+  { value: 'create-bud', label: 'Create Bud' },
+  { value: 'create-eac', label: 'Create EAC' },
+  { value: 'modify', label: 'Modify' },
+  { value: 'delete', label: 'Delete' },
+]
 
 /* The hierarchical tree is the design we are taking forward, so it leads the
    list; the earlier ideas stay selectable for comparison but are marked as
@@ -125,6 +137,7 @@ const WBS_TREE_COLUMN_GROUPS = [
 ] as const
 
 const WBS_TREE_COLUMNS: WbsColumnDef[] = [
+  { key: 'action', label: 'Action', group: 'lead', width: 140 },
   { key: 'tree', label: 'WBS', group: 'lead', width: 320 },
   { key: 'version', label: 'Version', group: 'shared', width: 92 },
   { key: 'versionType', label: 'Version Type', group: 'shared', width: 108 },
@@ -158,6 +171,7 @@ const WBS_TREE_SPLIT_LEAD_WIDTH = 252
 /* Pinned to the left edge alongside the WBS column, so they stay put while the
    remaining columns scroll horizontally. Order must match WBS_TREE_COLUMNS. */
 const WBS_TREE_FROZEN_KEYS = [
+  'action',
   'tree',
   'name',
   'version',
@@ -1013,10 +1027,12 @@ export function ProjectUserFlowPage() {
   const [budgetMarkedFinal, setBudgetMarkedFinal] = useState(false)
   const [eacMarkedFinal, setEacMarkedFinal] = useState(false)
   const [finalizedWbsKeys, setFinalizedWbsKeys] = useState<string[]>([])
+  const [wbsRowActions, setWbsRowActions] = useState<Record<string, string>>({})
   const isWbsStep = wizardStep === 1
   const isCreateStep = wizardStep === 2
   const isProjectStep = wizardStep === 0
   const isEacTab = createBudgetTab === 'create-eac'
+  const isBlankBudgetTab = createBudgetTab === 'create-blank-budget'
   const selectedProjectName =
     PROJECT_BUDGET_ROWS.find((row) => row.id === selectedProjectId)?.name ?? ''
   const selectedProjectValue = selectedProjectId
@@ -1631,6 +1647,14 @@ export function ProjectUserFlowPage() {
       <thead>
         <tr>
           {wbsPaneColumns(pane).map((column) => {
+            if (column.key === 'action') {
+              return (
+                <th key={column.key} scope="col" className="wbs-tree__action-head">
+                  Action
+                  {columnResizeHandle(column)}
+                </th>
+              )
+            }
             if (column.key === 'tree') {
               return (
                 <th key={column.key} scope="col" className="wbs-tree__head-cell">
@@ -1706,6 +1730,31 @@ export function ProjectUserFlowPage() {
 
   const highlightedWbsRowKey = activeWbsRowKey ?? selectedWbsId
 
+  const renderWbsActionCell = (rowKey: string, rowLabel: string) => (
+    <td
+      className="wbs-tree__cell wbs-tree__action-cell"
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {/* Native select so the option list isn't clipped by the scrolling pane. */}
+      <select
+        className="select wbs-tree__action-select"
+        aria-label={`Action for ${rowLabel}`}
+        value={wbsRowActions[rowKey] ?? ''}
+        onChange={(event) =>
+          setWbsRowActions((prev) => ({ ...prev, [rowKey]: event.target.value }))
+        }
+      >
+        <option value="">Select</option>
+        {WBS_ROW_ACTION_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </td>
+  )
+
   const renderWbsTreeRows = (
     node: WbsTreeNode,
     /* Mutated across the render pass so only the topmost EAC row is flagged. */
@@ -1765,6 +1814,7 @@ export function ProjectUserFlowPage() {
           }
         }}
       >
+        {pane === 'scroll' ? null : renderWbsActionCell(node.row.id, node.row.id)}
         {pane === 'scroll' ? null : (
         <td className="wbs-tree__cell">
           <span className="wbs-tree__cell-inner">
@@ -1840,6 +1890,9 @@ export function ProjectUserFlowPage() {
               }
             }}
           >
+            {pane === 'scroll'
+              ? null
+              : renderWbsActionCell(`${node.row.id}::${leaf.key}`, `${node.row.id} ${leaf.label}`)}
             {pane === 'scroll' ? null : (
               <td className="wbs-tree__cell wbs-tree__cell--leaf">
                 <span className="wbs-tree__cell-inner">
@@ -1915,7 +1968,10 @@ export function ProjectUserFlowPage() {
         {wbsTree.flatMap((node) => renderWbsTreeRows(node, riskFlag, pane))}
         <tr className="table-row--total budget-table__totals-row">
           {pane === 'scroll' ? null : (
-            <td className="wbs-tree__cell budget-table__totals-label">Total</td>
+            <>
+              <td className="wbs-tree__cell wbs-tree__action-cell" />
+              <td className="wbs-tree__cell budget-table__totals-label">Total</td>
+            </>
           )}
           {pane === 'frozen' && splitWbsName ? (
             <td className="wbs-tree__cell wbs-tree__name-cell" />
@@ -2289,7 +2345,7 @@ export function ProjectUserFlowPage() {
                     selectResourceCell(row.id, column)
                   }}
                 >
-                  {value}
+                  {isBlankBudgetTab ? null : value}
                 </td>
               )
             })}
@@ -2445,7 +2501,9 @@ export function ProjectUserFlowPage() {
           {isCreateStep ? (
             <section
               className="budget-panel"
-              aria-label={isEacTab ? 'Create EAC' : 'Create Budget'}
+              aria-label={
+                CREATE_BUDGET_TABS.find((tab) => tab.id === createBudgetTab)?.label ?? 'Create Budget'
+              }
             >
               <header className="budget-panel__header budget-panel__header--tabs">
                 <TabStrip
@@ -2759,14 +2817,40 @@ export function ProjectUserFlowPage() {
             >
               Back
             </Button>
-            <Button
-              size="sm"
-              className="budget-window__next"
-              disabled={isCreateStep && projectCreated}
-              onClick={handleFooterPrimaryAction}
-            >
-              {isCreateStep ? 'Save' : 'Next'}
-            </Button>
+            {isWbsStep ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="budget-window__back"
+                  onClick={() => {
+                    setCreateBudgetTab('create-blank-budget')
+                    handleFooterPrimaryAction()
+                  }}
+                >
+                  Continue Create Blank Bud
+                </Button>
+                <Button
+                  size="sm"
+                  className="budget-window__next"
+                  onClick={() => {
+                    setCreateBudgetTab('create-budget')
+                    handleFooterPrimaryAction()
+                  }}
+                >
+                  Continue Create Bud
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                className="budget-window__next"
+                disabled={isCreateStep && projectCreated}
+                onClick={handleFooterPrimaryAction}
+              >
+                {isCreateStep ? 'Save' : 'Continue'}
+              </Button>
+            )}
           </footer>
         </div>
       </section>
