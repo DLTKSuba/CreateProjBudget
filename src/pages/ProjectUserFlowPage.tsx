@@ -212,7 +212,7 @@ const LEFT_SECTIONS: LeftSidebarSection[] = [
     items: [
       { icon: 'magnifying-glass', label: 'Search' },
       { icon: 'squares-2x2', label: 'Workspace' },
-      { icon: 'clipboard-document-list', label: 'Projects', active: true },
+      { icon: 'clipboard-document-list', label: 'Planning', active: true },
       { icon: 'cube', label: 'Inventory' },
       { icon: 'users', label: 'People' },
       { icon: 'clock', label: 'Time' },
