@@ -1,0 +1,406 @@
+.add-resources-dialog.dialog {
+  width: 1100px;
+  height: 640px;
+  min-width: 0;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  border-radius: 10px;
+}
+
+.add-resources-dialog .dialog__header {
+  min-height: 38px;
+  padding: 8px 14px;
+  border-bottom: 0;
+}
+
+.add-resources-dialog .dialog__title {
+  color: #373f4e;
+  font-family: 'Lexend', var(--font-sans), sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.add-resources-dialog .dialog__close {
+  width: 24px;
+  height: 24px;
+}
+
+.add-resources-dialog .dialog__body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 14px 10px;
+}
+
+.add-resources-dialog .dialog__footer {
+  padding: 10px 14px 12px;
+  border-top: 0;
+  background: #fff;
+}
+
+.add-resources-dialog__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  height: 100%;
+}
+
+.add-resources-dialog__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 10px 10px;
+  border: 1px solid #c9c9c9;
+  border-radius: 8px;
+}
+
+.add-resources-dialog__group legend {
+  padding: 0 5px;
+  color: #2f6fad;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.add-resources-dialog__source {
+  align-self: flex-start;
+}
+
+.add-resources-dialog__source .dropdown__trigger {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+.add-resources-dialog__source .dropdown__item {
+  padding: 6px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.add-resources-dialog__toolbar,
+.add-resources-dialog__toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.add-resources-dialog__toolbar {
+  justify-content: space-between;
+}
+
+.add-resources-dialog__transfer {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 100px;
+}
+
+.add-resources-dialog .btn {
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 11px;
+}
+
+/* The group scrolls instead of the table, so the New row's menus can overlay
+   the rows below without being clipped. */
+.add-resources-dialog__group {
+  overflow: auto;
+}
+
+.add-resources-dialog__group .table-wrapper {
+  flex: none;
+  overflow: visible;
+}
+
+.add-resources-dialog__table.table thead th,
+.add-resources-dialog__table.table tbody td {
+  height: auto;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.add-resources-dialog__table tbody tr {
+  cursor: pointer;
+}
+
+.add-resources-dialog__table.table {
+  width: 100%;
+  table-layout: fixed;
+  overflow: visible;
+}
+
+.add-resources-dialog__table.table thead th.add-resources-dialog__check-col {
+  width: 32px;
+}
+
+.add-resources-dialog__table.table thead th:nth-child(2) {
+  width: 26%;
+}
+
+.add-resources-dialog__table.table thead th:nth-child(3) {
+  width: 27%;
+}
+
+.add-resources-dialog__table.table thead th:nth-child(5) {
+  width: 18%;
+}
+
+.add-resources-dialog__table.table tbody .add-resources-dialog__empty-row td {
+  padding: 8px;
+  color: #525969;
+  white-space: normal;
+  background: #fff;
+  cursor: default;
+}
+
+.add-resources-dialog__search {
+  container-type: inline-size;
+  flex: none;
+  border: 1px solid #d5dbe3;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.add-resources-dialog__search-tabs {
+  padding: 8px;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.add-resources-dialog__segments.btn-group {
+  padding: 2px;
+  gap: 0;
+  background: #fff;
+  border-color: #4c92d9;
+}
+
+.add-resources-dialog__search-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+.add-resources-dialog__search-heading {
+  margin: 0;
+  color: #373f4e;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.add-resources-dialog__resource-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+
+.add-resources-dialog__search .checkbox__label {
+  color: #525969;
+  font-size: 11px;
+}
+
+/* Label/control pairs flow into shared columns, so each label column is as
+   wide as its longest label and the controls line up. */
+.add-resources-dialog__criteria {
+  display: grid;
+  grid-template-columns: repeat(3, max-content minmax(0, 1fr));
+  align-items: center;
+  gap: 8px 6px;
+}
+
+.add-resources-dialog__criterion {
+  display: contents;
+}
+
+.add-resources-dialog__criterion:has(.checkbox),
+.add-resources-dialog__criterion:empty {
+  display: flex;
+  grid-column: span 2;
+  min-width: 0;
+}
+
+.add-resources-dialog__criterion-label {
+  padding-left: 8px;
+}
+
+.add-resources-dialog__criterion:nth-child(3n + 1) .add-resources-dialog__criterion-label {
+  padding-left: 0;
+}
+
+.add-resources-dialog__criterion .add-resources-dialog__name-search,
+.add-resources-dialog__criterion .add-resources-dialog__cell-dropdown {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.add-resources-dialog__criterion-label {
+  overflow: hidden;
+  color: #525969;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-resources-dialog__criterion-input.add-resources-dialog__name-input {
+  border-color: #c9ced6;
+}
+
+.add-resources-dialog__criterion-input.add-resources-dialog__name-input:focus {
+  border-color: #4c92d9;
+}
+
+@container (max-width: 440px) {
+  .add-resources-dialog__criteria {
+    grid-template-columns: repeat(2, max-content minmax(0, 1fr));
+  }
+
+  .add-resources-dialog__criterion:empty {
+    display: none;
+  }
+}
+
+.add-resources-dialog__search-note {
+  margin: 0;
+  padding: 12px 10px;
+  color: #525969;
+  font-size: 11px;
+}
+
+.add-resources-dialog__table.table tbody td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.add-resources-dialog__table.table tbody .add-resources-dialog__draft-row td {
+  overflow: visible;
+}
+
+.add-resources-dialog__table.table tbody .add-resources-dialog__draft-row td {
+  padding: 2px 4px;
+  background: #fff;
+}
+
+.add-resources-dialog__draft-row {
+  cursor: default;
+}
+
+.add-resources-dialog__cell-dropdown.dropdown {
+  display: block;
+  width: 100%;
+}
+
+.add-resources-dialog__cell-dropdown .dropdown__trigger {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  border-radius: 3px;
+}
+
+.add-resources-dialog__cell-dropdown.is-open .dropdown__trigger {
+  color: #fff;
+  background: #4c92d9;
+  border-color: #4c92d9;
+}
+
+.add-resources-dialog__cell-dropdown.is-open .dropdown__chevron {
+  color: #fff;
+}
+
+.add-resources-dialog__cell-dropdown .dropdown__menu {
+  margin-top: 1px;
+  border-radius: 4px;
+}
+
+.add-resources-dialog__cell-dropdown .dropdown__item {
+  padding: 5px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.add-resources-dialog__name-search {
+  position: relative;
+}
+
+.add-resources-dialog__name-input {
+  width: 100%;
+  height: 22px;
+  padding: 0 24px 0 6px;
+  font: inherit;
+  font-size: 11px;
+  color: #373f4e;
+  border: 1px solid #4c92d9;
+  border-radius: 3px;
+  outline: none;
+}
+
+.add-resources-dialog__name-icon {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  color: #525969;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.add-resources-dialog__suggestions {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 5;
+  min-width: 180px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #d5dbe3;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.add-resources-dialog__suggestion {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+.add-resources-dialog__suggestion:hover {
+  background: #eef5fb;
+}
+
+.add-resources-dialog__suggestion-name {
+  flex: 1;
+  padding: 5px 0;
+  font: inherit;
+  font-size: 11px;
+  color: #373f4e;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.add-resources-dialog__suggestion-icon {
+  display: inline-flex;
+  padding: 2px;
+  color: #525969;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.add-resources-dialog__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-resources-dialog__footer-actions .btn {
+  min-width: 60px;
+}

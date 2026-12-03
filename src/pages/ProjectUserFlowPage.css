@@ -1784,7 +1784,7 @@
 }
 
 .budget-panel__header--tabs .budget-panel__actions {
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .budget-panel__header--tabs .budget-create-tabs.tabstrip {
@@ -2109,20 +2109,6 @@ body.is-column-resizing {
 
 .wbs-tree__cell {
   white-space: nowrap;
-}
-
-.wbs-tree__action-cell {
-  padding-top: 2px;
-  padding-bottom: 2px;
-}
-
-.wbs-tree__action-select.select {
-  height: 24px;
-  padding: 0 24px 0 8px;
-  font-size: 12px;
-  border-radius: 4px;
-  background-position: right 4px center;
-  background-size: 14px;
 }
 
 .wbs-tree__cell-inner {
@@ -2647,29 +2633,6 @@ td.budget-table__num.wbs-health--over {
   margin-bottom: 2px;
 }
 
-.budget-create-chrome__muted.btn {
-  min-height: 28px;
-  padding: 4px 12px;
-  font-size: 12px;
-  color: #9aa3af !important;
-  background: #fff !important;
-  border-color: #c9c9c9 !important;
-}
-
-.budget-create-chrome__secondary.btn {
-  min-height: 28px;
-  padding: 4px 12px;
-  font-size: 12px;
-}
-
-.budget-create-chrome__commit.btn {
-  min-height: 28px;
-  padding: 4px 14px;
-  font-size: 12px;
-  background: #4c92d9;
-  border-color: #4c92d9;
-}
-
 .budget-create-chrome__segments {
   display: flex;
   align-items: center;
@@ -2722,8 +2685,7 @@ td.budget-table__num.wbs-health--over {
 }
 
 .budget-create-tabs--eac-enabled .tab[data-tab-id='create-eac']:not(.is-active):not(.tab--disabled),
-.budget-create-tabs--eac-enabled .tab[data-tab-id='create-budget']:not(.is-active),
-.budget-create-tabs--eac-enabled .tab[data-tab-id='create-blank-budget']:not(.is-active) {
+.budget-create-tabs--eac-enabled .tab[data-tab-id='create-budget']:not(.is-active) {
   color: #525969;
 }
 
