@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { Button } from '../components/harmony/Button'
 import { ButtonGroup } from '../components/harmony/ButtonGroup'
@@ -73,6 +73,45 @@ const SEARCH_CRITERIA_LAYOUT: (string | null)[] = [
 
 const NO_RESULTS_MESSAGE =
   'There are no resources, add or refine your search criteria to find resources.'
+
+const NO_REQUISITIONS_MESSAGE =
+  'There are no requisitions generated. Use the form above to add requisitions.'
+
+/* Row-major, two per row. Job Title takes a code and a name side by side. */
+const REQUISITION_FIELDS = [
+  { key: 'jobId', label: 'Job ID' },
+  { key: 'workersCompensation', label: 'Workers Compensation' },
+  { key: 'jobTitle', label: 'Job Title', paired: true },
+  { key: 'compensationPlan', label: 'Compensation Plan' },
+  { key: 'organization', label: 'Organization' },
+  { key: 'employeeType', label: 'Employee Type' },
+  { key: 'hrOrganization', label: 'HR Organization' },
+  { key: 'rateType', label: 'Rate Type' },
+  { key: 'taxableEntity', label: 'Taxable Entity' },
+  { key: 'rateType2', label: 'Rate Type' },
+  { key: 'openings', label: '# Of Openings' },
+  { key: 'rateType3', label: 'Rate Type' },
+]
+
+const REQUISITION_ID_TYPE = 'Employee Req'
+const FIRST_REQUISITION_ID = 1001
+const SELECTED_ID_TYPE_PLACEHOLDER = 'Value'
+const JOB_TITLE_PREFILL = { jobTitle: 'Corp', jobTitleName: 'Carpenter' }
+
+/* Selected Resources already holds these when Create Requisition opens. Ones that
+   are already on the budget are skipped on Add. */
+const REQUISITION_SEEDED_SELECTION: BulkResource[] = [
+  'Tiya',
+  'Jason',
+  'Carlo',
+  'Bushra',
+  'Penelope',
+].map((name) => ({
+  id: `res-${name.toLowerCase()}`,
+  hoursType: 'Staff Hours',
+  idType: SELECTED_ID_TYPE_PLACEHOLDER,
+  name,
+}))
 
 const HOURS_TYPE_OPTIONS = [
   { value: 'Staff Hours', label: 'Staff Hours' },
@@ -157,8 +196,7 @@ export function AddResourcesDialog({
   onAdd,
 }: AddResourcesDialogProps) {
   const [source, setSource] = useState(RESOURCE_SOURCE_OPTIONS[0].value)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [newResources, setNewResources] = useState<BulkResource[]>([])
+  const [selected, setSelected] = useState<BulkResource[]>([])
   const [checkedAvailable, setCheckedAvailable] = useState<string[]>([])
   const [checkedSelected, setCheckedSelected] = useState<string[]>([])
   const [draft, setDraft] = useState<DraftResource | null>(null)
@@ -170,20 +208,34 @@ export function AddResourcesDialog({
   const [criteria, setCriteria] = useState<Record<string, string>>({})
   /** Resource types the last Find Resources ran with; null until a search runs. */
   const [searchedTypes, setSearchedTypes] = useState<string[] | null>(null)
+  const [requisitionForm, setRequisitionForm] = useState<Record<string, string>>({})
+  const [requisitions, setRequisitions] = useState<BulkResource[]>([])
+  const [requisitionCount, setRequisitionCount] = useState(0)
+  const availableGroupRef = useRef<HTMLFieldSetElement>(null)
+
+  /* The form can push the results below the fold, so bring the new requisition into view. */
+  useEffect(() => {
+    if (requisitionCount === 0) return
+    availableGroupRef.current
+      ?.querySelector('.add-resources-dialog__table tbody tr:last-child')
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [requisitionCount])
 
   const isAdvancedSearch = source === ADVANCED_SEARCH_SOURCE
+  const isRequisitionTab = isAdvancedSearch && searchTab === 'requisition'
   const pool = PROJECT_WORKFORCE.filter((resource) => !existingResourceIds.includes(resource.id))
   /* The workforce is all employees, so only an Employee search turns them up. */
-  const searchPool = isAdvancedSearch
-    ? searchedTypes?.includes('employee')
-      ? pool
-      : []
-    : pool
-  const available = searchPool.filter((resource) => !selectedIds.includes(resource.id))
-  const selected = [
-    ...newResources,
-    ...pool.filter((resource) => selectedIds.includes(resource.id)),
-  ]
+  const searchPool = isRequisitionTab
+    ? requisitions
+    : isAdvancedSearch
+      ? searchedTypes?.includes('employee')
+        ? pool
+        : []
+      : pool
+  const available = searchPool.filter(
+    (resource) => !selected.some((added) => added.id === resource.id),
+  )
+  const hasSelectedRequisition = selected.some((row) => row.hoursType === REQUISITION_ID_TYPE)
   const draftComplete = Boolean(draft?.idType && draft.name)
 
   const nameSuggestions =
@@ -197,8 +249,7 @@ export function AddResourcesDialog({
     setDraft((current) => (current ? { ...current, ...patch } : current))
 
   const reset = () => {
-    setSelectedIds([])
-    setNewResources([])
+    setSelected([])
     setCheckedAvailable([])
     setCheckedSelected([])
     setDraft(null)
@@ -214,6 +265,42 @@ export function AddResourcesDialog({
     setUsCitizenshipRequired(false)
     setCriteria({})
     setSearchedTypes(null)
+    setRequisitionForm({})
+    setRequisitions([])
+    setRequisitionCount(0)
+  }
+
+  const changeSearchTab = (tab: SearchTab) => {
+    setSearchTab(tab)
+    setCheckedAvailable([])
+    if (tab === 'requisition' && selected.length === 0) {
+      setSelected(REQUISITION_SEEDED_SELECTION)
+    }
+  }
+
+  const updateRequisitionField = (key: string, value: string) =>
+    setRequisitionForm((form) => ({ ...form, [key]: value }))
+
+  const prefillJobTitle = () =>
+    setRequisitionForm((form) =>
+      form.jobTitle || form.jobTitleName ? form : { ...form, ...JOB_TITLE_PREFILL },
+    )
+
+  const generateRequisition = () => {
+    const id = String(FIRST_REQUISITION_ID + requisitionCount)
+    setRequisitionCount((count) => count + 1)
+    const requisition: BulkResource = {
+      id: `req-${id}`,
+      hoursType: REQUISITION_ID_TYPE,
+      idType: REQUISITION_ID_TYPE,
+      name:
+        requisitionForm.jobTitleName?.trim() ||
+        requisitionForm.jobTitle?.trim() ||
+        'New Requisition',
+    }
+    setRequisitions((rows) => [...rows, requisition])
+    setCheckedAvailable([requisition.id])
+    setRequisitionForm({})
   }
 
   const changeSource = (value: string) => {
@@ -238,31 +325,41 @@ export function AddResourcesDialog({
     onClose()
   }
 
+  /* Added rows always go to the top of Selected Resources. */
   const addSelected = () => {
-    if (draft && draftComplete) {
-      const resource: BulkResource = {
-        id: `res-new-${draft.name.toLowerCase().replace(/[^a-z]+/g, '-')}-${Date.now()}`,
-        hoursType: draft.hoursType,
-        idType: draft.idType,
-        name: draft.name,
-      }
-      setNewResources((resources) => [resource, ...resources])
-      setDraft(null)
+    const moved = available.filter((resource) => checkedAvailable.includes(resource.id))
+    if (isRequisitionTab) {
+      setSelected((rows) => [
+        ...moved.map((requisition) => ({ ...requisition, idType: SELECTED_ID_TYPE_PLACEHOLDER })),
+        ...rows,
+      ])
+      setRequisitions((rows) => rows.filter((row) => !checkedAvailable.includes(row.id)))
+    } else {
+      const drafted: BulkResource[] =
+        draft && draftComplete
+          ? [
+              {
+                id: `res-new-${draft.name.toLowerCase().replace(/[^a-z]+/g, '-')}-${Date.now()}`,
+                hoursType: draft.hoursType,
+                idType: draft.idType,
+                name: draft.name,
+              },
+            ]
+          : []
+      if (drafted.length > 0) setDraft(null)
+      setSelected((rows) => [...drafted, ...moved, ...rows])
     }
-    setSelectedIds((ids) => [...ids, ...checkedAvailable])
     setCheckedAvailable([])
+    setCheckedSelected([])
   }
 
   const removeSelected = () => {
-    setSelectedIds((ids) => ids.filter((id) => !checkedSelected.includes(id)))
-    setNewResources((resources) =>
-      resources.filter((resource) => !checkedSelected.includes(resource.id)),
-    )
+    setSelected((rows) => rows.filter((row) => !checkedSelected.includes(row.id)))
     setCheckedSelected([])
   }
 
   const confirm = () => {
-    onAdd(selected)
+    onAdd(selected.filter((resource) => !existingResourceIds.includes(resource.id)))
     close()
   }
 
@@ -353,7 +450,7 @@ export function AddResourcesDialog({
       }
     >
       <div className="add-resources-dialog__layout">
-        <fieldset className="add-resources-dialog__group">
+        <fieldset className="add-resources-dialog__group" ref={availableGroupRef}>
           <legend>Available Resources</legend>
           <Dropdown
             className="add-resources-dialog__source"
@@ -373,7 +470,7 @@ export function AddResourcesDialog({
                       buttonType="theme"
                       variant={searchTab === tab.id ? 'primary' : 'outline'}
                       aria-pressed={searchTab === tab.id}
-                      onClick={() => setSearchTab(tab.id)}
+                      onClick={() => changeSearchTab(tab.id)}
                     >
                       {tab.label}
                     </Button>
@@ -449,9 +546,36 @@ export function AddResourcesDialog({
                   </div>
                 </div>
               ) : (
-                <p className="add-resources-dialog__search-note">
-                  Create a requisition to request resources that aren't available yet.
-                </p>
+                <div className="add-resources-dialog__search-body">
+                  <div className="add-resources-dialog__criteria add-resources-dialog__criteria--requisition">
+                    {REQUISITION_FIELDS.map((field) => (
+                      <label key={field.key} className="add-resources-dialog__criterion">
+                        <span className="add-resources-dialog__criterion-label">{field.label}</span>
+                        <span className="add-resources-dialog__criterion-inputs">
+                          <RequisitionInput
+                            label={field.paired ? `${field.label} code` : field.label}
+                            value={requisitionForm[field.key] ?? ''}
+                            onChange={(value) => updateRequisitionField(field.key, value)}
+                            onActivate={field.paired ? prefillJobTitle : undefined}
+                          />
+                          {field.paired ? (
+                            <RequisitionInput
+                              label={`${field.label} name`}
+                              value={requisitionForm[`${field.key}Name`] ?? ''}
+                              onChange={(value) => updateRequisitionField(`${field.key}Name`, value)}
+                              onActivate={prefillJobTitle}
+                            />
+                          ) : null}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <div>
+                    <Button size="sm" onClick={generateRequisition}>
+                      Generate Requisition
+                    </Button>
+                  </div>
+                </div>
               )}
             </section>
           ) : null}
@@ -485,8 +609,15 @@ export function AddResourcesDialog({
             rows={available}
             checkedIds={checkedAvailable}
             onCheckedChange={setCheckedAvailable}
-            leadingRow={draftRow}
-            emptyMessage={isAdvancedSearch ? NO_RESULTS_MESSAGE : undefined}
+            leadingRow={isRequisitionTab ? null : draftRow}
+            variant={isRequisitionTab ? 'requisition' : 'resource'}
+            emptyMessage={
+              isRequisitionTab
+                ? NO_REQUISITIONS_MESSAGE
+                : isAdvancedSearch
+                  ? NO_RESULTS_MESSAGE
+                  : undefined
+            }
           />
         </fieldset>
 
@@ -518,10 +649,37 @@ export function AddResourcesDialog({
             rows={selected}
             checkedIds={checkedSelected}
             onCheckedChange={setCheckedSelected}
+            typeHeader={hasSelectedRequisition ? 'Type' : 'Hours Type'}
+            showMatch={!isRequisitionTab}
           />
         </fieldset>
       </div>
     </Dialog>
+  )
+}
+
+function RequisitionInput({
+  label,
+  value,
+  onChange,
+  onActivate,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  onActivate?: () => void
+}) {
+  return (
+    <span className="add-resources-dialog__name-search" onClick={onActivate}>
+      <input
+        type="text"
+        aria-label={label}
+        className="add-resources-dialog__name-input add-resources-dialog__criterion-input"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <Icon name="magnifying-glass" size="sm" className="add-resources-dialog__name-icon" />
+    </span>
   )
 }
 
@@ -532,6 +690,9 @@ function ResourceTable({
   onCheckedChange,
   leadingRow,
   emptyMessage,
+  variant = 'resource',
+  typeHeader = 'Hours Type',
+  showMatch = true,
 }: {
   label: string
   rows: BulkResource[]
@@ -539,7 +700,13 @@ function ResourceTable({
   onCheckedChange: Dispatch<SetStateAction<string[]>>
   leadingRow?: ReactNode
   emptyMessage?: string
+  variant?: 'resource' | 'requisition'
+  typeHeader?: string
+  showMatch?: boolean
 }) {
+  const isRequisition = variant === 'requisition'
+  const hasMatchColumn = showMatch && !isRequisition
+  const columnCount = hasMatchColumn ? 5 : 4
   const allChecked = rows.length > 0 && rows.every((row) => checkedIds.includes(row.id))
   const toggle = (id: string) =>
     onCheckedChange((ids) =>
@@ -562,10 +729,10 @@ function ResourceTable({
                 onChange={() => onCheckedChange(allChecked ? [] : rows.map((row) => row.id))}
               />
             </th>
-            <th scope="col">Hours Type</th>
+            <th scope="col">{isRequisition ? 'ID' : typeHeader}</th>
             <th scope="col">ID Type</th>
             <th scope="col">Name</th>
-            <th scope="col">Match %</th>
+            {hasMatchColumn ? <th scope="col">Match %</th> : null}
           </tr>
         </thead>
       }
@@ -574,7 +741,7 @@ function ResourceTable({
           {leadingRow}
           {rows.length === 0 && !leadingRow && emptyMessage ? (
             <tr className="add-resources-dialog__empty-row">
-              <td colSpan={5}>{emptyMessage}</td>
+              <td colSpan={columnCount}>{emptyMessage}</td>
             </tr>
           ) : null}
           {rows.map((row) => {
@@ -595,10 +762,12 @@ function ResourceTable({
                     onChange={() => toggle(row.id)}
                   />
                 </td>
-                <td>{row.hoursType}</td>
+                <td>{isRequisition ? row.id.replace(/^req-/, '') : row.hoursType}</td>
                 <td>{row.idType}</td>
                 <td>{row.name}</td>
-                <td>{row.matchPct === undefined ? '' : `${row.matchPct}%`}</td>
+                {hasMatchColumn ? (
+                  <td>{row.matchPct === undefined ? '' : `${row.matchPct}%`}</td>
+                ) : null}
               </tr>
             )
           })}

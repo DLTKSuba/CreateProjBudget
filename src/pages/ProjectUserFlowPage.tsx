@@ -32,6 +32,11 @@ const CREATE_BUDGET_SEGMENTS = [
 
 const PROJECT_CREATED_MESSAGE = 'Project Budget/EAC created'
 
+type NewVersionSource = 'blank' | 'historical'
+
+const nextVersionLabel = (versions: string[]) =>
+  `V${Math.max(...versions.map((version) => parseInt(version.replace(/\D/g, ''), 10) || 1)) + 1}`
+
 const PROJECT_FILTER_OPTIONS = [
   { value: 'all', label: 'All Projects' },
   { value: 'active', label: 'All Active Projects' },
@@ -1019,6 +1024,11 @@ export function ProjectUserFlowPage() {
   const [finalizedWbsKeys, setFinalizedWbsKeys] = useState<string[]>([])
   const [addResourcesOpen, setAddResourcesOpen] = useState(false)
   const [addedResourceRows, setAddedResourceRows] = useState<BudgetResourceRow[]>([])
+  const [newVersionDialogOpen, setNewVersionDialogOpen] = useState(false)
+  const [newVersionSource, setNewVersionSource] = useState<NewVersionSource>('historical')
+  const [pendingNewVersion, setPendingNewVersion] = useState<NewVersionSource | null>(null)
+  /* Extra Bud versions saved per `${projectId}::${wbsId}`, shown as added Bud lines in Step 2. */
+  const [addedBudgetVersions, setAddedBudgetVersions] = useState<Record<string, string[]>>({})
   const isWbsStep = wizardStep === 1
   const isCreateStep = wizardStep === 2
   const isProjectStep = wizardStep === 0
@@ -1256,20 +1266,48 @@ export function ProjectUserFlowPage() {
     setEacCommitted(false)
     setBudgetMarkedFinal(false)
     setEacMarkedFinal(false)
+    setPendingNewVersion(null)
   }
 
   const handleResetStatuses = () => {
     setFinalizedWbsKeys([])
+    setAddedBudgetVersions({})
   }
 
   const goToStep = (step: number) => {
     setWizardStep(step)
     setActiveCellColumn(step === 2 ? 'type' : 'id')
+    if (step !== 2) setPendingNewVersion(null)
+  }
+
+  const selectionVersionKey = `${selectedProjectId}::${selectedWbsId}`
+
+  const confirmNewVersion = () => {
+    setPendingNewVersion(newVersionSource)
+    setNewVersionDialogOpen(false)
+  }
+
+  const saveNewBudgetVersion = () => {
+    const savedVersions = addedBudgetVersions[selectionVersionKey] ?? []
+    const version = nextVersionLabel([createStepVersion, ...savedVersions])
+    setAddedBudgetVersions((versions) => ({
+      ...versions,
+      [selectionVersionKey]: [...(versions[selectionVersionKey] ?? []), version],
+    }))
+    setExpandedWbsNodes((nodes) =>
+      nodes.includes(selectedWbsId) ? nodes : [...nodes, selectedWbsId],
+    )
+    setPendingNewVersion(null)
+    setToastMessage(`Budget version ${version} created`)
   }
 
   const handleFooterPrimaryAction = () => {
     if (!isCreateStep) {
       goToStep(Math.min(wizardStep + 1, BUDGET_WIZARD_STEP_LABELS.length - 1))
+      return
+    }
+    if (pendingNewVersion) {
+      saveNewBudgetVersion()
       return
     }
     setToastMessage(PROJECT_CREATED_MESSAGE)
@@ -1739,15 +1777,27 @@ export function ProjectUserFlowPage() {
     /* V2's leading WBS row demos a Bud and an EAC that are both still Working. */
     const workingEac = wbsDesignVersion === 'v2' && node.row.id === wbsTree[0]?.row.id
     const modifier = healthModifierFor(computeWbsHealth(node.row).level)
+    const addedVersionLeaves = (
+      addedBudgetVersions[`${selectedProjectId}::${node.row.id}`] ?? []
+    ).map((addedVersion) => ({
+      key: `bud-${addedVersion}`,
+      kind: 'bud' as const,
+      label: 'Bud',
+      type: 'budget' as const,
+      version: addedVersion,
+    }))
     const leafKinds: ReadonlyArray<{
-      key: 'bud' | 'eac'
+      key: string
+      kind: 'bud' | 'eac'
       label: string
       type: 'budget' | 'eac'
+      version?: string
     }> = budgetOnWbs
-      ? [{ key: 'eac', label: 'EAC', type: 'eac' }]
+      ? [...addedVersionLeaves, { key: 'eac', kind: 'eac', label: 'EAC', type: 'eac' }]
       : [
-          { key: 'bud', label: 'Bud', type: 'budget' },
-          { key: 'eac', label: 'EAC', type: 'eac' },
+          { key: 'bud', kind: 'bud', label: 'Bud', type: 'budget' },
+          ...addedVersionLeaves,
+          { key: 'eac', kind: 'eac', label: 'EAC', type: 'eac' },
         ]
 
     rows.push(
@@ -1833,7 +1883,7 @@ export function ProjectUserFlowPage() {
           <tr
             key={`${node.row.id}-${leaf.key}`}
             data-row-id={`${node.row.id}-${leaf.key}`}
-            className={`wbs-tree__row wbs-tree__row--leaf wbs-tree__row--${leaf.key}${
+            className={`wbs-tree__row wbs-tree__row--leaf wbs-tree__row--${leaf.kind}${
               isLeafSelected ? ' is-selected table-row--selected' : ''
             }`}
             aria-selected={isLeafSelected}
@@ -1893,7 +1943,13 @@ export function ProjectUserFlowPage() {
               <td className="wbs-tree__cell wbs-tree__name-cell" />
             ) : null}
             {renderWbsTreeCells(
-              buildWbsTreeLeafData(node.row.id, rowData, leaf.type, workingEac),
+              leaf.version
+                ? {
+                    ...buildWbsTreeLeafData(node.row.id, rowData, leaf.type, workingEac),
+                    version: { display: leaf.version, sort: 0 },
+                    status: { display: 'Working', sort: 0 },
+                  }
+                : buildWbsTreeLeafData(node.row.id, rowData, leaf.type, workingEac),
               modifier,
               'budEac',
               pane,
@@ -2295,7 +2351,7 @@ export function ProjectUserFlowPage() {
                     selectResourceCell(row.id, column)
                   }}
                 >
-                  {value}
+                  {pendingNewVersion === 'blank' ? null : value}
                 </td>
               )
             })}
@@ -2489,7 +2545,14 @@ export function ProjectUserFlowPage() {
                     )
                   ) : (
                     <>
-                      <Button size="xs" variant="secondary">
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => {
+                          setNewVersionSource('historical')
+                          setNewVersionDialogOpen(true)
+                        }}
+                      >
                         Create New Version
                       </Button>
                       <Button size="xs" variant="secondary">
@@ -2589,6 +2652,15 @@ export function ProjectUserFlowPage() {
               </header>
               <div className="budget-panel__toolbar">
                 <div className="budget-toolbar__group">
+                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
+                    Modify
+                  </Button>
+                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
+                    Delete
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled className="budget-toolbar__secondary">
+                    Compare Versions
+                  </Button>
                   {isWbsTreeVersion ? (
                     <>
                       <Button
@@ -2609,17 +2681,8 @@ export function ProjectUserFlowPage() {
                       </Button>
                     </>
                   ) : null}
-                  <Button size="sm" variant="secondary" className="budget-toolbar__secondary">
-                    Delete
-                  </Button>
                 </div>
                 <div className="budget-toolbar__actions">
-                  <Button size="sm" variant="outline" disabled className="budget-toolbar__action">
-                    Modify
-                  </Button>
-                  <Button size="sm" variant="outline" disabled className="budget-toolbar__action">
-                    Compare Versions
-                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -2752,7 +2815,7 @@ export function ProjectUserFlowPage() {
             <Button
               size="sm"
               className="budget-window__next"
-              disabled={isCreateStep && projectCreated}
+              disabled={isCreateStep && projectCreated && !pendingNewVersion}
               onClick={handleFooterPrimaryAction}
             >
               {isCreateStep ? 'Save' : 'Next'}
@@ -2779,6 +2842,48 @@ export function ProjectUserFlowPage() {
           ])
         }
       />
+
+      <Dialog
+        id="create-new-version-dialog"
+        title="Create New Version"
+        open={newVersionDialogOpen}
+        onClose={() => setNewVersionDialogOpen(false)}
+        resizable={false}
+        className="commit-budget-dialog"
+        footer={
+          <div className="commit-budget-dialog__footer-actions">
+            <Button size="sm" onClick={confirmNewVersion}>
+              OK
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setNewVersionDialogOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        }
+      >
+        <fieldset className="commit-budget-dialog__workflow">
+          <legend>New Version</legend>
+          <p>How would you like to create the new budget version?</p>
+          <div className="commit-budget-dialog__options">
+            <RadioButton
+              name="new-version-source"
+              value="blank"
+              label="Create Blank Budget"
+              size="small"
+              checked={newVersionSource === 'blank'}
+              onChange={() => setNewVersionSource('blank')}
+            />
+            <RadioButton
+              name="new-version-source"
+              value="historical"
+              label="Create Budget with historical data"
+              size="small"
+              checked={newVersionSource === 'historical'}
+              onChange={() => setNewVersionSource('historical')}
+            />
+          </div>
+        </fieldset>
+      </Dialog>
 
       <Dialog
         id="commit-budget-dialog"
